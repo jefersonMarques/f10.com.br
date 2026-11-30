@@ -1,6 +1,7 @@
 // src/routes/api/contact/lead/+server.ts
 import type { RequestHandler } from "./$types";
 import { json } from "@sveltejs/kit";
+import { readLeadRequest, checkLeadPhoneLimit, rejectInvalidLead } from "$lib/server/leads/lead-security.js";
 import {
   buildAbsoluteSource,
   isValidBrazilPhone,
@@ -11,8 +12,11 @@ import {
   type BaseLead,
 } from "$lib/server/leads/lead-service";
 
-export const POST: RequestHandler = async ({ request }) => {
-  const body = await request.json().catch(() => null);
+export const POST: RequestHandler = async ({ request, getClientAddress }) => {
+  const admission = await readLeadRequest(request, getClientAddress);
+  if (!admission.ok) return admission.response;
+
+  const { body, clientAddress } = admission;
 
   const name = safeString(body?.name);
   const phone = normalizePhone(safeString(body?.phone));
@@ -26,23 +30,26 @@ export const POST: RequestHandler = async ({ request }) => {
   const product = safeString(body?.product) || undefined;
   const subSource = safeString(body?.subSource) || undefined;
   const description = safeString(body?.description) || undefined;
-  const createdAt = safeString(body?.createdAt) || new Date().toISOString();
+  const createdAt = new Date().toISOString();
 
   if (!name) {
-    return json({ ok: false, error: "Nome é obrigatório." }, { status: 400 });
+    return rejectInvalidLead(request, clientAddress, "Nome é obrigatório.");
   }
 
   if (!isValidBrazilPhone(phone)) {
-    return json({ ok: false, error: "WhatsApp com DDD é obrigatório." }, { status: 400 });
+    return rejectInvalidLead(request, clientAddress, "WhatsApp com DDD é obrigatório.");
   }
 
   if (!email || !isValidEmail(email)) {
-    return json({ ok: false, error: "E-mail válido é obrigatório." }, { status: 400 });
+    return rejectInvalidLead(request, clientAddress, "E-mail válido é obrigatório.");
   }
 
   if (!message) {
-    return json({ ok: false, error: "Mensagem é obrigatória." }, { status: 400 });
+    return rejectInvalidLead(request, clientAddress, "Mensagem é obrigatória.");
   }
+
+  const phoneLimitResponse = checkLeadPhoneLimit(request, clientAddress, phone);
+  if (phoneLimitResponse) return phoneLimitResponse;
 
   const lead: BaseLead = {
     name,
@@ -58,14 +65,7 @@ export const POST: RequestHandler = async ({ request }) => {
     createdAt,
   };
 
-  const result = await processLead("contact", lead);
+  await processLead("contact", lead);
 
-  return json({
-    ok: true,
-    email: true,
-    f10: result.f10,
-    exact: result.exact,
-    f10Result: result.f10Result,
-    exactResult: result.exactResult,
-  });
+  return json({ ok: true });
 };

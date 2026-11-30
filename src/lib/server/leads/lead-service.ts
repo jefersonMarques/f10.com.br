@@ -1,4 +1,4 @@
-import fs from "fs/promises";
+import { queueLeadWrite } from "./lead-backup.js";
 import path from "path";
 import { env } from "$env/dynamic/private";
 import {
@@ -183,25 +183,6 @@ function formatDateIso(value?: string): string {
 // Persistência local
 // =========================
 
-async function appendLeadToFile(filePath: string, lead: BaseLead): Promise<void> {
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-
-  let list: BaseLead[] = [];
-
-  try {
-    const content = await fs.readFile(filePath, "utf-8");
-    const parsed = JSON.parse(content);
-    if (Array.isArray(parsed)) {
-      list = parsed as BaseLead[];
-    }
-  } catch {
-    list = [];
-  }
-
-  list.push(lead);
-  await fs.writeFile(filePath, JSON.stringify(list, null, 2), "utf-8");
-}
-
 export async function saveLeadBackup(
   channel: LeadChannel,
   lead: BaseLead,
@@ -214,7 +195,7 @@ export async function saveLeadBackup(
     lead,
   });
 
-  await appendLeadToFile(filePath, lead);
+  await queueLeadWrite(filePath, lead);
 
   debugLog("Backup local salvo com sucesso", {
     channel,
@@ -669,6 +650,7 @@ async function sendLeadToF10(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(f10Body),
+    signal: AbortSignal.timeout(10_000),
   });
 
   const parsedBody = await parseResponseBody(response);
@@ -753,6 +735,7 @@ async function sendLeadToExact(
       token_exact: token,
     },
     body: JSON.stringify(exactBody),
+    signal: AbortSignal.timeout(10_000),
   });
 
   const parsedBody = await parseResponseBody(response);
