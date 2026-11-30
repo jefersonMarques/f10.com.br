@@ -87,6 +87,8 @@ jobs:
           node --check scripts/recover-movidesk-ticket-attachments.mjs
           node --test tests/movideskInlineMedia.test.mjs
           node --test tests/movideskFinalSnapshot.test.mjs
+          node --check scripts/recover-movidesk-duplicate-actions.mjs
+          node --test tests/movideskActionRecovery.test.mjs
           node --experimental-strip-types --test tests/supportChatRestore.test.mjs
           node --test tests/publicChatUnifiedExperience.test.mjs
           node --test tests/publicChatReactionPopover.test.mjs
